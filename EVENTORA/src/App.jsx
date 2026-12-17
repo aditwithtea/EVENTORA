@@ -1,199 +1,398 @@
-import React from "react";
+
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
-  Users,
-  Sparkles,
-  Building2,
+  Eye,
+  EyeOff,
+  UserRound,
+  BriefcaseBusiness,
   Mic2,
-  CheckCircle2
+  LogOut,
+  Sparkles
 } from "lucide-react";
+import { supabase } from "./lib/supabase";
 import "./index.css";
 
-const events = [
+const roles = [
   {
-    title: "Weddings",
-    category: "CELEBRATIONS",
-    image: "photo-1519741497674-611481863552",
-    description: "Make your special day unforgettable."
+    id: "client",
+    name: "Client",
+    description: "I want to plan an event.",
+    icon: UserRound
   },
   {
-    title: "Corporate Events",
-    category: "PROFESSIONAL",
-    image: "photo-1511795409834-ef04bbd61622",
-    description: "Professional experiences, perfectly planned."
+    id: "organizer",
+    name: "Organizer",
+    description: "I want to manage events.",
+    icon: BriefcaseBusiness
   },
   {
-    title: "Birthdays",
-    category: "PARTIES",
-    image: "photo-1530103862676-de8c9debad1d",
-    description: "Celebrate every moment in style."
+    id: "host",
+    name: "Host",
+    description: "I want to host events.",
+    icon: Mic2
   }
 ];
 
 function App() {
+  const [mode, setMode] = useState("signup");
+  const [role, setRole] = useState("client");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [session, setSession] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadProfile = async (user) => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (mounted) {
+        if (error) {
+          setError("Could not load your profile. Please try again.");
+          setProfile(null);
+        } else {
+          setProfile(data);
+        }
+      }
+    };
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+
+      setSession(data.session);
+
+      if (data.session?.user) {
+        await loadProfile(data.session.user);
+      }
+
+      if (mounted) setCheckingSession(false);
+    });
+
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (!mounted) return;
+
+      setSession(newSession);
+
+      if (!newSession) {
+        setProfile(null);
+        return;
+      }
+
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
+        setTimeout(() => {
+          if (mounted) loadProfile(newSession.user);
+        }, 0);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    setLoading(true);
+
+    try {
+      if (mode === "signup") {
+        if (!fullName.trim()) {
+          throw new Error("Please enter your full name.");
+        }
+
+        if (password.length < 8) {
+          throw new Error("Password must contain at least 8 characters.");
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: {
+              full_name: fullName.trim(),
+              role
+            }
+          }
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          setMessage("Account created successfully!");
+        } else {
+          setMessage(
+            "Registration successful! Please check your email and verify your account before logging in."
+          );
+        }
+
+        setPassword("");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password
+        });
+
+        if (error) throw error;
+
+        setMessage("Login successful!");
+      }
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
+    setProfile(null);
+    setMode("login");
+    setMessage("");
+    setError("");
+  };
+
+  if (checkingSession) {
+    return (
+      <div className="loading-screen">
+        <span className="brand">EVENTORA<span>.</span></span>
+        <p>Preparing your experience...</p>
+      </div>
+    );
+  }
+
+  if (session && profile) {
+    return (
+      <div className="dashboard-screen">
+        <nav className="navbar">
+          <a href="#" className="brand">EVENTORA<span>.</span></a>
+          <button className="logout-button" onClick={handleLogout}>
+            <LogOut size={16} /> Logout
+          </button>
+        </nav>
+
+        <main className="welcome-dashboard">
+          <span className="eyebrow">
+            <Sparkles size={15} /> YOUR EVENTORA SPACE
+          </span>
+          <h1>Welcome, {profile.full_name}!</h1>
+          <p>
+            You're signed in as a{" "}
+            <strong>{profile.role}</strong>.
+          </p>
+
+          <div className="dashboard-card">
+            <div className="dashboard-icon">
+              <CalendarDays size={28} />
+            </div>
+            <h2>
+              {profile.role === "client"
+                ? "Your event journey starts here."
+                : profile.role === "organizer"
+                ? "Ready to organize amazing events?"
+                : "Ready to host unforgettable events?"}
+            </h2>
+            <p>
+              Your {profile.role} dashboard is ready for the next development
+              phase.
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <div className="app">
+    <div className="auth-page">
       <nav className="navbar">
-        <a href="#home" className="logo" aria-label="EVENTORA home">
-          EVENTORA<span>.</span>
+        <a href="#" className="brand">EVENTORA<span>.</span></a>
+        <a href="https://eventora-alpha-ten.vercel.app" className="back-home">
+          Main website <ArrowRight size={15} />
         </a>
-
-        <div className="nav-links">
-          <a href="#home">Home</a>
-          <a href="#events">Explore Events</a>
-          <a href="#services">Services</a>
-          <a href="#about">About</a>
-        </div>
-
-        <div className="nav-actions">
-          <a href="#login" className="login">Log in</a>
-          <a href="#start" className="nav-button">
-            Get Started <ArrowRight size={16} />
-          </a>
-        </div>
       </nav>
 
-      <main>
-        <section className="hero" id="home">
-          <div className="hero-content">
-            <div className="eyebrow">
-              <Sparkles size={15} />
-              YOUR EVENTS, OUR EXPERTISE
-            </div>
+      <main className="auth-layout">
+        <section className="auth-intro">
+          <span className="eyebrow">
+            <Sparkles size={15} /> PLAN. CONNECT. CELEBRATE.
+          </span>
 
-            <h1>
-              Every event deserves
-              <br />
-              a <span>perfect plan.</span>
-            </h1>
+          <h1>
+            Great events begin
+            <br />
+            with <span>great connections.</span>
+          </h1>
 
-            <p>
-              Discover trusted event organizers, creative hosts
-              and beautiful venues. Everything you need to bring
-              your vision to life, all in one place.
-            </p>
+          <p>
+            Find your people, discover beautiful venues and
+            bring your event ideas to life with EVENTORA.
+          </p>
 
-            <div className="hero-buttons">
-              <a href="#start" className="primary-button">
-                Plan Your Event <ArrowRight size={17} />
-              </a>
-              <a href="#events" className="secondary-button">
-                Explore Events
-              </a>
-            </div>
-
-            <div className="hero-stats">
-              <div><strong>01</strong><span>One platform</span></div>
-              <div><strong>04</strong><span>Connected services</span></div>
-              <div><strong>∞</strong><span>Possibilities</span></div>
-            </div>
-          </div>
-
-          <div className="hero-image">
-            <img
-              src="https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1100"
-              alt="Beautifully decorated event venue"
-            />
-            <div className="floating-card">
-              <div className="floating-icon"><CheckCircle2 size={20} /></div>
-              <div>
-                <strong>Your event, sorted.</strong>
-                <span>From planning to celebration.</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="trust-strip" aria-label="Our approach">
-          <span>ONE PLATFORM</span><div />
-          <span>ENDLESS POSSIBILITIES</span><div />
-          <span>EFFORTLESS PLANNING</span>
-        </section>
-
-        <section className="section" id="events">
-          <div className="section-heading">
+          <div className="intro-feature">
+            <CalendarDays size={20} />
             <div>
-              <span className="section-label">FIND YOUR OCCASION</span>
-              <h2>Every moment has a story.</h2>
-              <p>Whatever you're celebrating, let's make it memorable.</p>
+              <strong>Everything in one place</strong>
+              <span>Organizers, hosts and venues, connected.</span>
             </div>
-            <a href="#start" className="text-link">
-              Explore all <ArrowRight size={16} />
-            </a>
-          </div>
-
-          <div className="event-grid">
-            {events.map((event) => (
-              <article className="event-card" key={event.title}>
-                <div className="event-image">
-                  <img
-                    src={`https://images.unsplash.com/${event.image}?auto=format&fit=crop&w=800&q=85`}
-                    alt={event.title}
-                    loading="lazy"
-                  />
-                  <span>{event.category}</span>
-                </div>
-                <div className="event-info">
-                  <h3>{event.title}</h3>
-                  <p>{event.description}</p>
-                  <a href="#start">
-                    Plan this event <ArrowRight size={15} />
-                  </a>
-                </div>
-              </article>
-            ))}
           </div>
         </section>
 
-        <section className="services" id="services">
-          <div className="services-intro">
-            <span className="section-label">THE EVENTORA EXPERIENCE</span>
-            <h2>Everything you need. One destination.</h2>
+        <section className="auth-card">
+          <div className="auth-heading">
+            <span className="section-label">
+              {mode === "signup" ? "CREATE YOUR ACCOUNT" : "WELCOME BACK"}
+            </span>
+            <h2>
+              {mode === "signup" ? "Join EVENTORA." : "Sign in."}
+            </h2>
             <p>
-              No more searching across multiple platforms.
-              Find the right people and places for your event.
+              {mode === "signup"
+                ? "Create an account to get started."
+                : "Enter your details to access your account."}
             </p>
           </div>
 
-          <div className="service-grid">
-            <div className="service-item">
-              <div className="service-icon"><Users /></div>
-              <h3>Event Organizers</h3>
-              <p>Connect with professionals who bring your vision to life.</p>
-            </div>
-            <div className="service-item">
-              <div className="service-icon"><Mic2 /></div>
-              <h3>Professional Hosts</h3>
-              <p>Find the perfect host to keep your event engaging.</p>
-            </div>
-            <div className="service-item">
-              <div className="service-icon"><Building2 /></div>
-              <h3>Beautiful Venues</h3>
-              <p>Discover spaces that match your theme and budget.</p>
-            </div>
-            <div className="service-item">
-              <div className="service-icon"><CalendarDays /></div>
-              <h3>Easy Planning</h3>
-              <p>Manage enquiries, quotations and bookings in one place.</p>
-            </div>
+          <div className="mode-switch">
+            <button
+              className={mode === "signup" ? "active" : ""}
+              onClick={() => {
+                setMode("signup");
+                setError("");
+                setMessage("");
+              }}
+              type="button"
+            >
+              Sign up
+            </button>
+            <button
+              className={mode === "login" ? "active" : ""}
+              onClick={() => {
+                setMode("login");
+                setError("");
+                setMessage("");
+              }}
+              type="button"
+            >
+              Log in
+            </button>
           </div>
-        </section>
 
-        <section className="cta" id="start">
-          <span className="section-label">LET'S MAKE IT HAPPEN</span>
-          <h2>Your next big moment starts here.</h2>
-          <p>Tell us what you're planning. We'll help you find the right people.</p>
-          <a href="#login" className="primary-button">
-            Start Planning <ArrowRight size={17} />
-          </a>
+          <form onSubmit={handleSubmit}>
+            {mode === "signup" && (
+              <>
+                <label>Full name</label>
+                <input
+                  type="text"
+                  placeholder="Enter your full name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+
+                <label>I want to join as</label>
+                <div className="role-options">
+                  {roles.map((item) => {
+                    const Icon = item.icon;
+
+                    return (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className={`role-option ${
+                          role === item.id ? "selected" : ""
+                        }`}
+                        onClick={() => setRole(item.id)}
+                      >
+                        <Icon size={20} />
+                        <strong>{item.name}</strong>
+                        <span>{item.description}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            <label>Email address</label>
+            <input
+              type="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+
+            <label>Password</label>
+            <div className="password-field">
+              <input
+                type={showPassword ? "text" : "password"}
+                placeholder="Minimum 8 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label="Toggle password visibility"
+              >
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+
+            {error && <div className="form-message error">{error}</div>}
+            {message && <div className="form-message success">{message}</div>}
+
+            <button className="submit-button" type="submit" disabled={loading}>
+              {loading
+                ? "Please wait..."
+                : mode === "signup"
+                ? "Create Account"
+                : "Log In"}
+              {!loading && <ArrowRight size={17} />}
+            </button>
+          </form>
+
+          <p className="auth-footer">
+            {mode === "signup"
+              ? "Already have an account?"
+              : "Don't have an account?"}{" "}
+            <button
+              onClick={() => {
+                setMode(mode === "signup" ? "login" : "signup");
+                setError("");
+                setMessage("");
+              }}
+              type="button"
+            >
+              {mode === "signup" ? "Log in" : "Sign up"}
+            </button>
+          </p>
         </section>
       </main>
 
-      <footer id="about">
-        <a href="#home" className="logo">EVENTORA<span>.</span></a>
-        <p>Making every celebration worth remembering.</p>
-        <span>© 2026 EVENTORA. All rights reserved.</span>
+      <footer className="auth-bottom">
+        © 2026 EVENTORA. Every event deserves a perfect plan.
       </footer>
     </div>
   );
