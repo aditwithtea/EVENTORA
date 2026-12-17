@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import {
   ArrowRight, CalendarDays, Eye, EyeOff, UserRound,
   BriefcaseBusiness, Mic2, LogOut, Sparkles, LayoutDashboard,
-  Plus, Search, Bell, MapPin, Users, IndianRupee, Pencil,
+  Plus, Search, MapPin, Users, IndianRupee, Pencil,
   Trash2, X, CheckCircle2, Clock, Menu, RefreshCw
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import ClientDashboard from "./ClientDashboard";
 import "./index.css";
 
 const roles = [
@@ -599,6 +600,16 @@ function App() {
       );
     }
 
+    if (profile.role === "client") {
+      return (
+        <ClientDashboard
+          profile={profile}
+          session={session}
+          onLogout={handleLogout}
+        />
+      );
+    }
+
     return (
       <div className="dashboard-screen">
         <nav className="navbar">
@@ -611,8 +622,8 @@ function App() {
           <p>You're signed in as a <strong>{profile.role}</strong>.</p>
           <div className="dashboard-card">
             <div className="dashboard-icon"><CalendarDays size={28} /></div>
-            <h2>{profile.role === "client" ? "Your event journey starts here." : "Ready to host unforgettable events?"}</h2>
-            <p>Your {profile.role} dashboard is the next part of EVENTORA we're building.</p>
+            <h2>Ready to host unforgettable events?</h2>
+            <p>Your host dashboard is the next part of EVENTORA we're building.</p>
           </div>
         </main>
       </div>
