@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import ClientDashboard from "./ClientDashboard";
+import HostDashboard from "./HostDashboard";
 import "./index.css";
 
 const roles = [
@@ -610,24 +611,15 @@ function App() {
       );
     }
 
-    return (
-      <div className="dashboard-screen">
-        <nav className="navbar">
-          <a href="#" className="brand">EVENTORA<span>.</span></a>
-          <button className="logout-button" onClick={handleLogout}><LogOut size={16} /> Logout</button>
-        </nav>
-        <main className="welcome-dashboard">
-          <span className="eyebrow"><Sparkles size={15} /> YOUR EVENTORA SPACE</span>
-          <h1>Welcome, {profile.full_name}!</h1>
-          <p>You're signed in as a <strong>{profile.role}</strong>.</p>
-          <div className="dashboard-card">
-            <div className="dashboard-icon"><CalendarDays size={28} /></div>
-            <h2>Ready to host unforgettable events?</h2>
-            <p>Your host dashboard is the next part of EVENTORA we're building.</p>
-          </div>
-        </main>
-      </div>
-    );
+    if (profile.role === "host") {
+      return (
+        <HostDashboard
+          profile={profile}
+          session={session}
+          onLogout={handleLogout}
+        />
+      );
+    }
   }
 
   return (

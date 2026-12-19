@@ -91,7 +91,7 @@ a { text-decoration: none; color: inherit; }
 .dashboard-card h2 { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 500; }
 .dashboard-card p { color: #888; margin-top: 12px; font-size: 13px; }
 
-/* Organizer dashboard */
+/* Shared dashboard */
 .organizer-app { min-height: 100vh; background: #f8f7f5; }
 .sidebar {
   width: 255px; position: fixed; inset: 0 auto 0 0; z-index: 20;
@@ -351,4 +351,106 @@ a { text-decoration: none; color: inherit; }
   .client-detail-meta { grid-template-columns: 1fr; }
   .client-enquiry-card { flex-wrap: wrap; }
   .client-enquiry-card .status-pill { margin-left: auto; }
+}
+
+/* HOST DASHBOARD */
+.host-app { min-height: 100vh; background: #f8f7f5; }
+.host-app .organizer-main { min-height: 100vh; }
+.host-app .sidebar { z-index: 20; }
+.host-app .welcome-banner { background: #eee8df; }
+.host-stats { margin-top: 28px; }
+.host-venue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.host-venue-card {
+  min-width: 0;
+  overflow: hidden;
+  background: white;
+  border: 1px solid #eee;
+  transition: transform .2s, box-shadow .2s;
+}
+.host-venue-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px #0000000a;
+}
+.host-venue-art {
+  height: 145px;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #a47b54;
+  background: linear-gradient(135deg, #e9dfd2, #f5f1eb);
+}
+.host-venue-art > span {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 6px 10px;
+  background: #ffffffdc;
+  color: #8e6a49;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.host-venue-body { padding: 18px; }
+.host-venue-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.host-venue-title h3 {
+  min-width: 0;
+  font-family: 'Playfair Display', serif;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.host-venue-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+.host-venue-meta span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #888;
+  font-size: 10px;
+}
+.host-venue-meta svg { color: #a47b54; flex-shrink: 0; }
+.host-venue-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 17px;
+  padding-top: 13px;
+  border-top: 1px solid #eee;
+}
+.host-app .status-pill { flex-shrink: 0; }
+.host-app .form-grid small {
+  color: #999;
+  font-size: 9px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.host-app .client-notice { margin-bottom: 18px; }
+
+@media (max-width: 1050px) {
+  .host-venue-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 850px) {
+  .host-app .sidebar { position: fixed; }
+  .host-app .organizer-main { margin-left: 0; }
+}
+@media (max-width: 600px) {
+  .host-venue-grid { grid-template-columns: 1fr; }
+  .host-stats { grid-template-columns: 1fr 1fr; }
+  .host-venue-art { height: 155px; }
+  .host-venue-title { flex-wrap: wrap; }
 }
