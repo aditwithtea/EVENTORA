@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Building2, Plus, Search, MapPin, Users,
   IndianRupee, Pencil, Trash2, Eye, EyeOff, LogOut,
   Sparkles, RefreshCw, X, ArrowRight, CheckCircle2,
-  Clock, Menu
+  Clock, Menu, CalendarDays
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -20,21 +20,16 @@ const emptyVenue = {
 };
 
 const categories = [
-  "Banquet Hall",
-  "Hotel",
-  "Resort",
-  "Garden",
-  "Convention Centre",
-  "Restaurant",
-  "Other"
+  "Banquet Hall", "Hotel", "Resort", "Garden",
+  "Convention Centre", "Restaurant", "Other"
 ];
 
-const money = value =>
-  Number(value || 0).toLocaleString("en-IN");
+const money = value => Number(value || 0).toLocaleString("en-IN");
 
 export default function HostDashboard({ profile, session, onLogout }) {
   const [tab, setTab] = useState("overview");
   const [venues, setVenues] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -49,16 +44,28 @@ export default function HostDashboard({ profile, session, onLogout }) {
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("venues")
-      .select("*")
-      .eq("host_id", session.user.id)
-      .order("created_at", { ascending: false });
+    const [venueResult, bookingResult] = await Promise.all([
+      supabase.from("venues")
+        .select("*")
+        .eq("host_id", session.user.id)
+        .order("created_at", { ascending: false }),
 
-    if (error) {
-      setError(error.message);
+      supabase.from("venue_bookings")
+        .select("*")
+        .eq("host_id", session.user.id)
+        .order("created_at", { ascending: false })
+    ]);
+
+    if (venueResult.error) {
+      setError(venueResult.error.message);
     } else {
-      setVenues(data || []);
+      setVenues(venueResult.data || []);
+    }
+
+    if (bookingResult.error) {
+      setError(current => current || bookingResult.error.message);
+    } else {
+      setBookings(bookingResult.data || []);
     }
 
     setLoading(false);
@@ -81,18 +88,36 @@ export default function HostDashboard({ profile, session, onLogout }) {
     0
   );
 
+  const pendingBookings = bookings.filter(
+    booking => booking.status === "pending"
+  ).length;
+
   const filteredVenues = useMemo(() => {
     const term = search.toLowerCase();
 
     return venues.filter(venue =>
-      [
-        venue.name,
-        venue.category,
-        venue.city,
-        venue.address
-      ].join(" ").toLowerCase().includes(term)
+      [venue.name, venue.category, venue.city, venue.address]
+        .join(" ").toLowerCase().includes(term)
     );
   }, [venues, search]);
+
+  const updateBookingStatus = async (booking, status) => {
+    setError("");
+    setNotice("");
+
+    const { error } = await supabase
+      .from("venue_bookings")
+      .update({ status })
+      .eq("id", booking.id);
+
+    if (error) {
+      setError(error.message);
+      return;
+    }
+
+    await loadVenues();
+    setNotice("Booking request " + status + ".");
+  };
 
   const openCreateForm = () => {
     setEditingVenue(null);
@@ -121,7 +146,6 @@ export default function HostDashboard({ profile, session, onLogout }) {
 
   const saveVenue = async event => {
     event.preventDefault();
-
     setSaving(true);
     setError("");
     setNotice("");
@@ -134,21 +158,17 @@ export default function HostDashboard({ profile, session, onLogout }) {
       city: form.city.trim(),
       guest_capacity: Number(form.guest_capacity),
       price: Number(form.price || 0),
-      amenities: form.amenities
-        .split(",")
+      amenities: form.amenities.split(",")
         .map(item => item.trim())
         .filter(Boolean),
       host_id: session.user.id
     };
 
     const request = editingVenue
-      ? supabase
-          .from("venues")
+      ? supabase.from("venues")
           .update(payload)
           .eq("id", editingVenue.id)
-      : supabase
-          .from("venues")
-          .insert(payload);
+      : supabase.from("venues").insert(payload);
 
     const { error } = await request;
 
@@ -224,12 +244,10 @@ export default function HostDashboard({ profile, session, onLogout }) {
   };
 
   const initials = (profile.full_name || "H")
-    .charAt(0)
-    .toUpperCase();
+    .charAt(0).toUpperCase();
 
   return (
     <div className="organizer-app host-app">
-
       <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
         <a href="#" className="brand sidebar-brand">
           EVENTORA<span>.</span>
@@ -253,8 +271,7 @@ export default function HostDashboard({ profile, session, onLogout }) {
             setNotice("");
           }}
         >
-          <LayoutDashboard size={18} />
-          Overview
+          <LayoutDashboard size={18} /> Overview
         </button>
 
         <button
@@ -265,20 +282,35 @@ export default function HostDashboard({ profile, session, onLogout }) {
             setNotice("");
           }}
         >
-          <Building2 size={18} />
-          My Venues
+          <Building2 size={18} /> My Venues
+        </button>
+
+        <button
+          className={`side-link ${tab === "bookings" ? "side-active" : ""}`}
+          onClick={() => {
+            setTab("bookings");
+            setMobileMenu(false);
+            setNotice("");
+            loadVenues();
+          }}
+        >
+          <CalendarDays size={18} /> Booking Requests
+          {pendingBookings > 0 && (
+            <span className="client-nav-count">{pendingBookings}</span>
+          )}
         </button>
 
         <div className="sidebar-bottom">
           <div className="sidebar-help">
             <Sparkles size={19} />
             <strong>Showcase your space.</strong>
-            <span>Connect your venue with people planning memorable events.</span>
+            <span>
+              Connect your venue with people planning memorable events.
+            </span>
           </div>
 
           <button className="side-link logout-side" onClick={onLogout}>
-            <LogOut size={18} />
-            Log out
+            <LogOut size={18} /> Log out
           </button>
         </div>
       </aside>
@@ -301,12 +333,13 @@ export default function HostDashboard({ profile, session, onLogout }) {
           </button>
 
           <div>
-            <span className="topbar-date">
-              EVENTORA · HOST SPACE
-            </span>
-
+            <span className="topbar-date">EVENTORA · HOST SPACE</span>
             <h2>
-              {tab === "overview" ? "Your Dashboard" : "My Venues"}
+              {tab === "overview"
+                ? "Your Dashboard"
+                : tab === "bookings"
+                ? "Booking Requests"
+                : "My Venues"}
             </h2>
           </div>
 
@@ -317,7 +350,6 @@ export default function HostDashboard({ profile, session, onLogout }) {
         </header>
 
         <div className="dashboard-content">
-
           {notice && (
             <div className="client-notice">
               <CheckCircle2 size={17} />
@@ -328,17 +360,14 @@ export default function HostDashboard({ profile, session, onLogout }) {
             </div>
           )}
 
-          {error && (
-            <div className="dashboard-error">{error}</div>
-          )}
+          {error && <div className="dashboard-error">{error}</div>}
 
           {tab === "overview" && (
             <>
               <section className="welcome-banner">
                 <div>
                   <span className="eyebrow">
-                    <Sparkles size={14} />
-                    YOUR HOST SPACE
+                    <Sparkles size={14} /> YOUR HOST SPACE
                   </span>
 
                   <h1>
@@ -354,8 +383,7 @@ export default function HostDashboard({ profile, session, onLogout }) {
                     className="primary-button"
                     onClick={openCreateForm}
                   >
-                    <Plus size={17} />
-                    Add a venue
+                    <Plus size={17} /> Add a venue
                   </button>
                 </div>
 
@@ -366,15 +394,12 @@ export default function HostDashboard({ profile, session, onLogout }) {
 
               <div className="section-heading">
                 <div>
-                  <span className="section-kicker">
-                    YOUR PERFORMANCE
-                  </span>
+                  <span className="section-kicker">YOUR PERFORMANCE</span>
                   <h2>Venue overview</h2>
                 </div>
 
                 <button className="text-button" onClick={loadVenues}>
-                  <RefreshCw size={15} />
-                  Refresh
+                  <RefreshCw size={15} /> Refresh
                 </button>
               </div>
 
@@ -419,9 +444,7 @@ export default function HostDashboard({ profile, session, onLogout }) {
               <section className="events-section">
                 <div className="section-heading">
                   <div>
-                    <span className="section-kicker">
-                      RECENT LISTINGS
-                    </span>
+                    <span className="section-kicker">RECENT LISTINGS</span>
                     <h2>Recently added venues</h2>
                   </div>
 
@@ -463,8 +486,7 @@ export default function HostDashboard({ profile, session, onLogout }) {
                       className="primary-button"
                       onClick={openCreateForm}
                     >
-                      <Plus size={16} />
-                      Add your first venue
+                      <Plus size={16} /> Add your first venue
                     </button>
                   </div>
                 )}
@@ -472,25 +494,148 @@ export default function HostDashboard({ profile, session, onLogout }) {
             </>
           )}
 
+          {tab === "bookings" && (
+            <>
+              <div className="events-page-heading">
+                <div>
+                  <span className="section-kicker">CLIENT REQUESTS</span>
+                  <h1>Booking Requests</h1>
+                  <p>Review venue requests and respond to clients.</p>
+                </div>
+
+                <button
+                  className="icon-button"
+                  onClick={loadVenues}
+                  title="Refresh bookings"
+                >
+                  <RefreshCw size={17} />
+                </button>
+              </div>
+
+              {loading ? (
+                <div className="empty-events">
+                  <RefreshCw className="spin-icon" size={22} />
+                  <p>Loading booking requests...</p>
+                </div>
+              ) : bookings.length ? (
+                <div className="client-enquiry-list">
+                  {bookings.map(booking => {
+                    const venue = venues.find(
+                      item => item.id === booking.venue_id
+                    );
+
+                    return (
+                      <article
+                        className="client-enquiry-card"
+                        key={booking.id}
+                      >
+                        <div className="enquiry-icon">
+                          <Building2 size={20} />
+                        </div>
+
+                        <div className="enquiry-copy">
+                          <span className="section-kicker">
+                            {venue?.name || "YOUR VENUE"}
+                          </span>
+
+                          <h3>{booking.event_name}</h3>
+
+                          <p>
+                            <CalendarDays size={14} />
+                            {" "}
+                            {new Date(
+                              booking.event_date + "T00:00:00"
+                            ).toLocaleDateString("en-IN")}
+                            {" · "}
+                            <Users size={14} />
+                            {" "}
+                            {booking.guest_count} guests
+                          </p>
+
+                          {booking.message && <p>{booking.message}</p>}
+
+                          <small>
+                            Received{" "}
+                            {new Date(booking.created_at)
+                              .toLocaleDateString("en-IN")}
+                          </small>
+                        </div>
+
+                        <div className="host-booking-actions">
+                          <span className={`status-pill ${
+                            booking.status === "accepted" ||
+                            booking.status === "completed"
+                              ? "published"
+                              : booking.status === "rejected"
+                              ? "draft"
+                              : "pending"
+                          }`}>
+                            {booking.status}
+                          </span>
+
+                          {booking.status === "pending" && (
+                            <>
+                              <button
+                                className="primary-button"
+                                onClick={() =>
+                                  updateBookingStatus(booking, "accepted")
+                                }
+                              >
+                                Accept
+                              </button>
+
+                              <button
+                                className="secondary-button"
+                                onClick={() =>
+                                  updateBookingStatus(booking, "rejected")
+                                }
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+
+                          {booking.status === "accepted" && (
+                            <button
+                              className="secondary-button"
+                              onClick={() =>
+                                updateBookingStatus(booking, "completed")
+                              }
+                            >
+                              Mark completed
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="empty-events">
+                  <Building2 size={28} />
+                  <h3>No booking requests yet</h3>
+                  <p>
+                    Client venue booking requests will appear here.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
           {tab === "venues" && (
             <>
               <div className="events-page-heading">
                 <div>
-                  <span className="section-kicker">
-                    VENUE MANAGEMENT
-                  </span>
+                  <span className="section-kicker">VENUE MANAGEMENT</span>
                   <h1>My Venues</h1>
-                  <p>
-                    Add, update and publish your venue listings.
-                  </p>
+                  <p>Add, update and publish your venue listings.</p>
                 </div>
 
                 <button
                   className="primary-button"
                   onClick={openCreateForm}
                 >
-                  <Plus size={17} />
-                  Add venue
+                  <Plus size={17} /> Add venue
                 </button>
               </div>
 
@@ -543,13 +688,13 @@ export default function HostDashboard({ profile, session, onLogout }) {
                       ? "Try another search term."
                       : "Add your first venue to get started."}
                   </p>
+
                   {!search && (
                     <button
                       className="primary-button"
                       onClick={openCreateForm}
                     >
-                      <Plus size={16} />
-                      Add venue
+                      <Plus size={16} /> Add venue
                     </button>
                   )}
                 </div>
@@ -575,13 +720,8 @@ export default function HostDashboard({ profile, session, onLogout }) {
                   {editingVenue ? "UPDATE LISTING" : "NEW LISTING"}
                 </span>
 
-                <h2>
-                  {editingVenue ? "Edit venue" : "Add a venue"}
-                </h2>
-
-                <p>
-                  Enter the details of your venue.
-                </p>
+                <h2>{editingVenue ? "Edit venue" : "Add a venue"}</h2>
+                <p>Enter the details of your venue.</p>
               </div>
 
               <button
@@ -748,18 +888,9 @@ function HostVenueCard({ venue, onEdit, onDelete, onStatus }) {
         </div>
 
         <div className="host-venue-meta">
-          <span>
-            <MapPin size={14} />
-            {venue.city}
-          </span>
-          <span>
-            <Users size={14} />
-            {money(venue.guest_capacity)} guests
-          </span>
-          <span>
-            <IndianRupee size={14} />
-            {money(venue.price)}
-          </span>
+          <span><MapPin size={14} /> {venue.city}</span>
+          <span><Users size={14} /> {money(venue.guest_capacity)} guests</span>
+          <span><IndianRupee size={14} /> {money(venue.price)}</span>
         </div>
 
         <div className="host-venue-actions">

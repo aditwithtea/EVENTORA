@@ -524,3 +524,23 @@ a { text-decoration: none; color: inherit; }
     gap: 7px;
   }
 }
+.host-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.host-booking-actions .primary-button,
+.host-booking-actions .secondary-button {
+  padding: 9px 13px;
+  font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  .host-booking-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+}
