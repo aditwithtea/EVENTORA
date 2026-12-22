@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight, CalendarDays, Search, MapPin, Users, IndianRupee,
   LogOut, Sparkles, LayoutDashboard, Compass, MessageSquareText,
-  RefreshCw, X, Send, Clock, CheckCircle2, ChevronRight
+  RefreshCw, X, Send, Clock, CheckCircle2, ChevronRight,
+  Building2, Star, Check
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -12,23 +13,31 @@ const categories = [
   "Concert", "College Festival", "Private Party", "Other"
 ];
 
-const formatDate = (value) => value
+const venueCategories = [
+  "All", "Banquet Hall", "Hotel", "Resort",
+  "Garden", "Convention Centre", "Restaurant", "Other"
+];
+
+const formatDate = value => value
   ? new Date(value + "T00:00:00").toLocaleDateString("en-IN", {
       day: "numeric", month: "long", year: "numeric"
     })
   : "Date to be announced";
 
-const money = (value) => Number(value || 0).toLocaleString("en-IN");
+const money = value => Number(value || 0).toLocaleString("en-IN");
 
 export default function ClientDashboard({ profile, session, onLogout }) {
   const [tab, setTab] = useState("overview");
   const [events, setEvents] = useState([]);
+  const [venues, setVenues] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
+  const [venueCategory, setVenueCategory] = useState("All");
   const [selectedEvent, setSelectedEvent] = useState(null);
+  const [selectedVenue, setSelectedVenue] = useState(null);
   const [enquiryEvent, setEnquiryEvent] = useState(null);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -39,11 +48,16 @@ export default function ClientDashboard({ profile, session, onLogout }) {
     setLoading(true);
     setError("");
 
-    const [eventResult, enquiryResult] = await Promise.all([
+    const [eventResult, venueResult, enquiryResult] = await Promise.all([
       supabase.from("events")
         .select("*")
         .eq("status", "published")
         .order("event_date", { ascending: true }),
+
+      supabase.from("venues")
+        .select("*")
+        .eq("status", "published")
+        .order("created_at", { ascending: false }),
 
       supabase.from("enquiries")
         .select("*")
@@ -55,6 +69,12 @@ export default function ClientDashboard({ profile, session, onLogout }) {
       setError(eventResult.error.message);
     } else {
       setEvents(eventResult.data || []);
+    }
+
+    if (venueResult.error) {
+      setError(current => current || venueResult.error.message);
+    } else {
+      setVenues(venueResult.data || []);
     }
 
     if (enquiryResult.error) {
@@ -85,9 +105,23 @@ export default function ClientDashboard({ profile, session, onLogout }) {
     });
   }, [events, search, category]);
 
-  const sendEnquiry = async (e) => {
-    e.preventDefault();
+  const filteredVenues = useMemo(() => {
+    return venues.filter(venue => {
+      const searchable = [
+        venue.name,
+        venue.category,
+        venue.city,
+        venue.address,
+        ...(Array.isArray(venue.amenities) ? venue.amenities : [])
+      ].join(" ").toLowerCase();
 
+      return searchable.includes(search.toLowerCase()) &&
+        (venueCategory === "All" || venue.category === venueCategory);
+    });
+  }, [venues, search, venueCategory]);
+
+  const sendEnquiry = async e => {
+    e.preventDefault();
     if (!enquiryEvent) return;
 
     setSending(true);
@@ -122,7 +156,6 @@ export default function ClientDashboard({ profile, session, onLogout }) {
 
   return (
     <div className="organizer-app client-app">
-
       <aside className="sidebar">
         <a href="#" className="brand sidebar-brand">
           EVENTORA<span>.</span>
@@ -140,21 +173,28 @@ export default function ClientDashboard({ profile, session, onLogout }) {
 
         <button
           className={`side-link ${tab === "overview" ? "side-active" : ""}`}
-          onClick={() => { setTab("overview"); setNotice(""); }}
+          onClick={() => { setTab("overview"); setNotice(""); setError(""); }}
         >
           <LayoutDashboard size={18} /> Overview
         </button>
 
         <button
           className={`side-link ${tab === "discover" ? "side-active" : ""}`}
-          onClick={() => { setTab("discover"); setNotice(""); }}
+          onClick={() => { setTab("discover"); setNotice(""); setError(""); }}
         >
           <Compass size={18} /> Discover Events
         </button>
 
         <button
+          className={`side-link ${tab === "venues" ? "side-active" : ""}`}
+          onClick={() => { setTab("venues"); setNotice(""); setError(""); }}
+        >
+          <Building2 size={18} /> Discover Venues
+        </button>
+
+        <button
           className={`side-link ${tab === "enquiries" ? "side-active" : ""}`}
-          onClick={() => { setTab("enquiries"); setNotice(""); }}
+          onClick={() => { setTab("enquiries"); setNotice(""); setError(""); }}
         >
           <MessageSquareText size={18} /> My Enquiries
           {pendingCount > 0 && (
@@ -166,7 +206,7 @@ export default function ClientDashboard({ profile, session, onLogout }) {
           <div className="sidebar-help">
             <Sparkles size={19} />
             <strong>Your next celebration starts here.</strong>
-            <span>Discover events and connect with organizers.</span>
+            <span>Discover events and beautiful venues.</span>
           </div>
 
           <button className="side-link logout-side" onClick={onLogout}>
@@ -176,13 +216,13 @@ export default function ClientDashboard({ profile, session, onLogout }) {
       </aside>
 
       <main className="organizer-main">
-
         <header className="dashboard-topbar">
           <div>
             <span className="topbar-date">EVENTORA · CLIENT SPACE</span>
             <h2>
               {tab === "overview" ? "Your Dashboard" :
-               tab === "discover" ? "Discover Events" : "My Enquiries"}
+               tab === "discover" ? "Discover Events" :
+               tab === "venues" ? "Discover Venues" : "My Enquiries"}
             </h2>
           </div>
 
@@ -193,7 +233,6 @@ export default function ClientDashboard({ profile, session, onLogout }) {
         </header>
 
         <div className="dashboard-content">
-
           {notice && (
             <div className="client-notice">
               <CheckCircle2 size={17} />
@@ -214,13 +253,11 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                     <Sparkles size={14} /> YOUR EVENTORA SPACE
                   </span>
 
-                  <h1>
-                    Welcome, {profile.full_name?.split(" ")[0]}.
-                  </h1>
+                  <h1>Welcome, {profile.full_name?.split(" ")[0]}.</h1>
 
                   <p>
-                    Find the right event, explore the details and connect
-                    with its organizer.
+                    Find the right event, explore beautiful venues and
+                    connect with event organizers.
                   </p>
 
                   <button
@@ -248,6 +285,15 @@ export default function ClientDashboard({ profile, session, onLogout }) {
 
                 <div className="stat-card">
                   <div className="stat-icon green">
+                    <Building2 size={20} />
+                  </div>
+                  <span>Available venues</span>
+                  <strong>{venues.length}</strong>
+                  <small>Published by venue hosts</small>
+                </div>
+
+                <div className="stat-card">
+                  <div className="stat-icon orange">
                     <MessageSquareText size={20} />
                   </div>
                   <span>My enquiries</span>
@@ -256,7 +302,7 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-icon orange">
+                  <div className="stat-icon purple">
                     <Clock size={20} />
                   </div>
                   <span>Awaiting response</span>
@@ -267,16 +313,11 @@ export default function ClientDashboard({ profile, session, onLogout }) {
 
               <div className="section-heading">
                 <div>
-                  <span className="section-kicker">
-                    HANDPICKED FOR DISCOVERY
-                  </span>
-                  <h2>Recently published</h2>
+                  <span className="section-kicker">HANDPICKED FOR DISCOVERY</span>
+                  <h2>Recently published events</h2>
                 </div>
 
-                <button
-                  className="text-button"
-                  onClick={() => setTab("discover")}
-                >
+                <button className="text-button" onClick={() => setTab("discover")}>
                   Explore all <ArrowRight size={15} />
                 </button>
               </div>
@@ -297,6 +338,40 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                   ))}
                 </div>
               )}
+
+              <div className="section-heading" style={{ marginTop: 38 }}>
+                <div>
+                  <span className="section-kicker">EXPLORE LOCATIONS</span>
+                  <h2>Recently published venues</h2>
+                </div>
+
+                <button className="text-button" onClick={() => setTab("venues")}>
+                  Explore venues <ArrowRight size={15} />
+                </button>
+              </div>
+
+              {loading ? (
+                <div className="empty-events">
+                  <RefreshCw className="spin-icon" size={22} />
+                  <p>Finding venues...</p>
+                </div>
+              ) : venues.length ? (
+                <div className="client-event-grid">
+                  {venues.slice(0, 3).map(venue => (
+                    <ClientVenueCard
+                      key={venue.id}
+                      venue={venue}
+                      onView={setSelectedVenue}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-events">
+                  <Building2 size={27} />
+                  <h3>No venues published yet</h3>
+                  <p>Published venue listings will appear here.</p>
+                </div>
+              )}
             </>
           )}
 
@@ -304,20 +379,12 @@ export default function ClientDashboard({ profile, session, onLogout }) {
             <>
               <div className="events-page-heading">
                 <div>
-                  <span className="section-kicker">
-                    FIND YOUR NEXT EXPERIENCE
-                  </span>
+                  <span className="section-kicker">FIND YOUR NEXT EXPERIENCE</span>
                   <h1>Discover Events</h1>
-                  <p>
-                    Explore events shared by EVENTORA organizers.
-                  </p>
+                  <p>Explore events shared by EVENTORA organizers.</p>
                 </div>
 
-                <button
-                  className="icon-button"
-                  onClick={loadDashboard}
-                  title="Refresh"
-                >
+                <button className="icon-button" onClick={loadDashboard} title="Refresh">
                   <RefreshCw size={17} />
                 </button>
               </div>
@@ -337,11 +404,7 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 {categories.map(item => (
                   <button
                     key={item}
-                    className={
-                      category === item
-                        ? "category-chip selected"
-                        : "category-chip"
-                    }
+                    className={category === item ? "category-chip selected" : "category-chip"}
                     onClick={() => setCategory(item)}
                   >
                     {item}
@@ -366,10 +429,70 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 </div>
               ) : (
                 <div className="empty-events">
-                  <div className="empty-icon">
-                    <CalendarDays size={28} />
-                  </div>
+                  <CalendarDays size={28} />
                   <h3>No events found</h3>
+                  <p>Try another search or category.</p>
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === "venues" && (
+            <>
+              <div className="events-page-heading">
+                <div>
+                  <span className="section-kicker">FIND YOUR PERFECT SPACE</span>
+                  <h1>Discover Venues</h1>
+                  <p>Explore venues listed by EVENTORA hosts.</p>
+                </div>
+
+                <button className="icon-button" onClick={loadDashboard} title="Refresh venues">
+                  <RefreshCw size={17} />
+                </button>
+              </div>
+
+              <div className="event-toolbar">
+                <div className="search-box">
+                  <Search size={17} />
+                  <input
+                    placeholder="Search venue name, category, city or amenities..."
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="client-category-row">
+                {venueCategories.map(item => (
+                  <button
+                    key={item}
+                    className={venueCategory === item ? "category-chip selected" : "category-chip"}
+                    onClick={() => setVenueCategory(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              {loading ? (
+                <div className="empty-events">
+                  <RefreshCw className="spin-icon" size={22} />
+                  <p>Loading venues...</p>
+                </div>
+              ) : filteredVenues.length ? (
+                <div className="client-event-grid">
+                  {filteredVenues.map(venue => (
+                    <ClientVenueCard
+                      key={venue.id}
+                      venue={venue}
+                      onView={setSelectedVenue}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-events">
+                  <Building2 size={28} />
+                  <h3>No venues found</h3>
                   <p>Try another search or category.</p>
                 </div>
               )}
@@ -382,16 +505,10 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 <div>
                   <span className="section-kicker">YOUR CONNECTIONS</span>
                   <h1>My Enquiries</h1>
-                  <p>
-                    Track the messages you've sent to event organizers.
-                  </p>
+                  <p>Track the messages you've sent to event organizers.</p>
                 </div>
 
-                <button
-                  className="icon-button"
-                  onClick={loadDashboard}
-                  title="Refresh"
-                >
+                <button className="icon-button" onClick={loadDashboard} title="Refresh">
                   <RefreshCw size={17} />
                 </button>
               </div>
@@ -404,9 +521,7 @@ export default function ClientDashboard({ profile, session, onLogout }) {
               ) : enquiries.length ? (
                 <div className="client-enquiry-list">
                   {enquiries.map(item => {
-                    const event = events.find(
-                      entry => entry.id === item.event_id
-                    );
+                    const event = events.find(entry => entry.id === item.event_id);
 
                     return (
                       <article className="client-enquiry-card" key={item.id}>
@@ -418,25 +533,18 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                           <span className="section-kicker">
                             {event?.title || "EVENT ENQUIRY"}
                           </span>
-
                           <h3>{item.subject}</h3>
                           <p>{item.message}</p>
-
                           <small>
                             Sent {new Date(item.created_at).toLocaleDateString("en-IN")}
                           </small>
                         </div>
 
-                        <span
-                          className={`status-pill ${
-                            item.status === "accepted" ||
-                            item.status === "completed"
-                              ? "published"
-                              : item.status === "rejected"
-                              ? "draft"
-                              : "pending"
-                          }`}
-                        >
+                        <span className={`status-pill ${
+                          item.status === "accepted" || item.status === "completed"
+                            ? "published"
+                            : item.status === "rejected" ? "draft" : "pending"
+                        }`}>
                           {item.status}
                         </span>
                       </article>
@@ -445,19 +553,10 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 </div>
               ) : (
                 <div className="empty-events">
-                  <div className="empty-icon">
-                    <MessageSquareText size={28} />
-                  </div>
-
+                  <MessageSquareText size={28} />
                   <h3>No enquiries yet</h3>
-                  <p>
-                    Contact an organizer to start a conversation.
-                  </p>
-
-                  <button
-                    className="primary-button"
-                    onClick={() => setTab("discover")}
-                  >
+                  <p>Contact an organizer to start a conversation.</p>
+                  <button className="primary-button" onClick={() => setTab("discover")}>
                     <Compass size={16} /> Discover events
                   </button>
                 </div>
@@ -468,12 +567,9 @@ export default function ClientDashboard({ profile, session, onLogout }) {
       </main>
 
       {selectedEvent && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setSelectedEvent(null);
-          }}
-        >
+        <div className="modal-backdrop" onMouseDown={e => {
+          if (e.target === e.currentTarget) setSelectedEvent(null);
+        }}>
           <div className="event-modal client-detail-modal">
             <div className="modal-heading">
               <div>
@@ -485,57 +581,32 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 </p>
               </div>
 
-              <button
-                className="modal-close"
-                onClick={() => setSelectedEvent(null)}
-              >
+              <button className="modal-close" onClick={() => setSelectedEvent(null)}>
                 <X size={20} />
               </button>
             </div>
 
             <div className="client-detail-meta">
-              <span>
-                <CalendarDays size={16} />
-                {formatDate(selectedEvent.event_date)}
-              </span>
-
-              <span>
-                <MapPin size={16} />
-                {selectedEvent.venue}, {selectedEvent.city}
-              </span>
-
-              <span>
-                <Users size={16} />
-                {money(selectedEvent.guest_capacity)} guests
-              </span>
-
-              <span>
-                <IndianRupee size={16} />
-                {money(selectedEvent.budget)} estimated budget
-              </span>
+              <span><CalendarDays size={16} /> {formatDate(selectedEvent.event_date)}</span>
+              <span><MapPin size={16} /> {selectedEvent.venue}, {selectedEvent.city}</span>
+              <span><Users size={16} /> {money(selectedEvent.guest_capacity)} guests</span>
+              <span><IndianRupee size={16} /> {money(selectedEvent.budget)} estimated budget</span>
             </div>
 
             <p className="client-description">
-              {selectedEvent.description ||
-                "The organizer has not added a description yet."}
+              {selectedEvent.description || "The organizer has not added a description yet."}
             </p>
 
             <div className="modal-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setSelectedEvent(null)}
-              >
+              <button className="secondary-button" onClick={() => setSelectedEvent(null)}>
                 Close
               </button>
 
-              <button
-                className="primary-button"
-                onClick={() => {
-                  setEnquiryEvent(selectedEvent);
-                  setSelectedEvent(null);
-                  setSubject("Enquiry about " + selectedEvent.title);
-                }}
-              >
+              <button className="primary-button" onClick={() => {
+                setEnquiryEvent(selectedEvent);
+                setSelectedEvent(null);
+                setSubject("Enquiry about " + selectedEvent.title);
+              }}>
                 Contact organizer <ArrowRight size={16} />
               </button>
             </div>
@@ -543,13 +614,57 @@ export default function ClientDashboard({ profile, session, onLogout }) {
         </div>
       )}
 
+      {selectedVenue && (
+        <div className="modal-backdrop" onMouseDown={e => {
+          if (e.target === e.currentTarget) setSelectedVenue(null);
+        }}>
+          <div className="event-modal client-detail-modal">
+            <div className="modal-heading">
+              <div>
+                <span className="section-kicker">VENUE DETAILS</span>
+                <h2>{selectedVenue.name}</h2>
+                <p>{selectedVenue.category}</p>
+              </div>
+
+              <button className="modal-close" onClick={() => setSelectedVenue(null)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="client-detail-meta">
+              <span><MapPin size={16} /> {selectedVenue.address}, {selectedVenue.city}</span>
+              <span><Users size={16} /> {money(selectedVenue.guest_capacity)} guests</span>
+              <span><IndianRupee size={16} /> ₹{money(selectedVenue.price)} booking cost</span>
+            </div>
+
+            <p className="client-description">
+              {selectedVenue.description || "The host has not added a description yet."}
+            </p>
+
+            {Array.isArray(selectedVenue.amenities) && selectedVenue.amenities.length > 0 && (
+              <div className="venue-amenities">
+                <h3>Available amenities</h3>
+                <div className="venue-amenity-list">
+                  {selectedVenue.amenities.map((amenity, index) => (
+                    <span key={index}><Check size={14} /> {amenity}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button className="secondary-button" onClick={() => setSelectedVenue(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {enquiryEvent && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={e => {
-            if (e.target === e.currentTarget) setEnquiryEvent(null);
-          }}
-        >
+        <div className="modal-backdrop" onMouseDown={e => {
+          if (e.target === e.currentTarget) setEnquiryEvent(null);
+        }}>
           <div className="event-modal client-detail-modal">
             <div className="modal-heading">
               <div>
@@ -558,10 +673,7 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 <p>Send a message about {enquiryEvent.title}.</p>
               </div>
 
-              <button
-                className="modal-close"
-                onClick={() => setEnquiryEvent(null)}
-              >
+              <button className="modal-close" onClick={() => setEnquiryEvent(null)}>
                 <X size={20} />
               </button>
             </div>
@@ -590,24 +702,14 @@ export default function ClientDashboard({ profile, session, onLogout }) {
                 </label>
               </div>
 
-              {error && (
-                <div className="form-message error">{error}</div>
-              )}
+              {error && <div className="form-message error">{error}</div>}
 
               <div className="modal-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setEnquiryEvent(null)}
-                >
+                <button type="button" className="secondary-button" onClick={() => setEnquiryEvent(null)}>
                   Cancel
                 </button>
 
-                <button
-                  className="primary-button"
-                  type="submit"
-                  disabled={sending}
-                >
+                <button className="primary-button" type="submit" disabled={sending}>
                   {sending ? "Sending..." : "Send enquiry"}
                   <Send size={15} />
                 </button>
@@ -629,34 +731,55 @@ function ClientEventCard({ event, onView }) {
       </div>
 
       <div className="client-event-body">
-        <span className="section-kicker">
-          {event.theme || event.category}
-        </span>
-
+        <span className="section-kicker">{event.theme || event.category}</span>
         <h3>{event.title}</h3>
 
         <div className="client-card-meta">
-          <span>
-            <CalendarDays size={14} />
-            {formatDate(event.event_date)}
-          </span>
-
-          <span>
-            <MapPin size={14} />
-            {event.venue}, {event.city}
-          </span>
+          <span><CalendarDays size={14} /> {formatDate(event.event_date)}</span>
+          <span><MapPin size={14} /> {event.venue}, {event.city}</span>
         </div>
 
         <div className="client-card-footer">
-          <span>
-            <Users size={14} />
-            {money(event.guest_capacity)} guests
-          </span>
+          <span><Users size={14} /> {money(event.guest_capacity)} guests</span>
+          <button className="text-button" onClick={() => onView(event)}>
+            View details <ChevronRight size={15} />
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
 
-          <button
-            className="text-button"
-            onClick={() => onView(event)}
-          >
+function ClientVenueCard({ venue, onView }) {
+  const amenities = Array.isArray(venue.amenities) ? venue.amenities : [];
+
+  return (
+    <article className="client-event-card client-venue-card">
+      <div className="client-event-art client-venue-art">
+        <span>{venue.category}</span>
+        <Building2 size={44} />
+      </div>
+
+      <div className="client-event-body">
+        <span className="section-kicker">{venue.city}</span>
+        <h3>{venue.name}</h3>
+
+        <div className="client-card-meta">
+          <span><MapPin size={14} /> {venue.address}, {venue.city}</span>
+          <span><Users size={14} /> {money(venue.guest_capacity)} guests</span>
+          <span><IndianRupee size={14} /> ₹{money(venue.price)}</span>
+        </div>
+
+        <div className="venue-card-amenities">
+          {amenities.slice(0, 3).map((amenity, index) => (
+            <span key={index}>{amenity}</span>
+          ))}
+          {amenities.length > 3 && <span>+{amenities.length - 3} more</span>}
+        </div>
+
+        <div className="client-card-footer">
+          <span><Star size={14} /> Venue listing</span>
+          <button className="text-button" onClick={() => onView(venue)}>
             View details <ChevronRight size={15} />
           </button>
         </div>
