@@ -31,6 +31,7 @@ export default function ClientDashboard({ profile, session, onLogout }) {
   const [events, setEvents] = useState([]);
   const [venues, setVenues] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -44,11 +45,22 @@ export default function ClientDashboard({ profile, session, onLogout }) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
 
+  const [bookingVenue, setBookingVenue] = useState(null);
+  const [bookingEventName, setBookingEventName] = useState("");
+  const [bookingDate, setBookingDate] = useState("");
+  const [bookingGuests, setBookingGuests] = useState("");
+  const [bookingMessage, setBookingMessage] = useState("");
+
   const loadDashboard = async () => {
     setLoading(true);
     setError("");
 
-    const [eventResult, venueResult, enquiryResult] = await Promise.all([
+    const [
+      eventResult,
+      venueResult,
+      enquiryResult,
+      bookingResult
+    ] = await Promise.all([
       supabase.from("events")
         .select("*")
         .eq("status", "published")
@@ -60,6 +72,11 @@ export default function ClientDashboard({ profile, session, onLogout }) {
         .order("created_at", { ascending: false }),
 
       supabase.from("enquiries")
+        .select("*")
+        .eq("client_id", session.user.id)
+        .order("created_at", { ascending: false }),
+
+      supabase.from("venue_bookings")
         .select("*")
         .eq("client_id", session.user.id)
         .order("created_at", { ascending: false })
@@ -81,6 +98,12 @@ export default function ClientDashboard({ profile, session, onLogout }) {
       setError(current => current || enquiryResult.error.message);
     } else {
       setEnquiries(enquiryResult.data || []);
+    }
+
+    if (bookingResult.error) {
+      setError(current => current || bookingResult.error.message);
+    } else {
+      setBookings(bookingResult.data || []);
     }
 
     setLoading(false);
@@ -151,6 +174,42 @@ export default function ClientDashboard({ profile, session, onLogout }) {
     setSending(false);
   };
 
+  const sendVenueBooking = async e => {
+    e.preventDefault();
+    if (!bookingVenue) return;
+
+    setSending(true);
+    setError("");
+
+    const { error: insertError } = await supabase
+      .from("venue_bookings")
+      .insert({
+        client_id: session.user.id,
+        host_id: bookingVenue.host_id,
+        venue_id: bookingVenue.id,
+        event_name: bookingEventName.trim(),
+        event_date: bookingDate,
+        guest_count: Number(bookingGuests),
+        message: bookingMessage.trim()
+      });
+
+    if (insertError) {
+      setError(insertError.message);
+    } else {
+      setBookingVenue(null);
+      setSelectedVenue(null);
+      setBookingEventName("");
+      setBookingDate("");
+      setBookingGuests("");
+      setBookingMessage("");
+      setNotice("Your venue booking request has been sent to the host.");
+      setTab("bookings");
+      await loadDashboard();
+    }
+
+    setSending(false);
+  };
+
   const initials = (profile.full_name || "C").charAt(0).toUpperCase();
   const pendingCount = enquiries.filter(item => item.status === "pending").length;
 
@@ -202,6 +261,23 @@ export default function ClientDashboard({ profile, session, onLogout }) {
           )}
         </button>
 
+        <button
+          className={`side-link ${tab === "bookings" ? "side-active" : ""}`}
+          onClick={() => {
+            setTab("bookings");
+            setNotice("");
+            setError("");
+            loadDashboard();
+          }}
+        >
+          <Building2 size={18} /> My Venue Bookings
+          {bookings.filter(item => item.status === "pending").length > 0 && (
+            <span className="client-nav-count">
+              {bookings.filter(item => item.status === "pending").length}
+            </span>
+          )}
+        </button>
+
         <div className="sidebar-bottom">
           <div className="sidebar-help">
             <Sparkles size={19} />
@@ -222,7 +298,8 @@ export default function ClientDashboard({ profile, session, onLogout }) {
             <h2>
               {tab === "overview" ? "Your Dashboard" :
                tab === "discover" ? "Discover Events" :
-               tab === "venues" ? "Discover Venues" : "My Enquiries"}
+               tab === "venues" ? "Discover Venues" :
+               tab === "bookings" ? "My Venue Bookings" : "My Enquiries"}
             </h2>
           </div>
 
@@ -499,6 +576,74 @@ export default function ClientDashboard({ profile, session, onLogout }) {
             </>
           )}
 
+          {tab === "bookings" && (
+            <>
+              <div className="events-page-heading">
+                <div>
+                  <span className="section-kicker">YOUR VENUE REQUESTS</span>
+                  <h1>My Venue Bookings</h1>
+                  <p>Track booking requests sent to venue hosts.</p>
+                </div>
+
+                <button className="icon-button" onClick={loadDashboard} title="Refresh bookings">
+                  <RefreshCw size={17} />
+                </button>
+              </div>
+
+              {loading ? (
+                <div className="empty-events">
+                  <RefreshCw className="spin-icon" size={22} />
+                  <p>Loading bookings...</p>
+                </div>
+              ) : bookings.length ? (
+                <div className="client-enquiry-list">
+                  {bookings.map(item => {
+                    const venue = venues.find(entry => entry.id === item.venue_id);
+
+                    return (
+                      <article className="client-enquiry-card" key={item.id}>
+                        <div className="enquiry-icon">
+                          <Building2 size={20} />
+                        </div>
+
+                        <div className="enquiry-copy">
+                          <span className="section-kicker">
+                            {venue?.name || "VENUE BOOKING"}
+                          </span>
+                          <h3>{item.event_name}</h3>
+                          <p>
+                            {formatDate(item.event_date)} · {money(item.guest_count)} guests
+                          </p>
+                          {item.message && <p>{item.message}</p>}
+                          <small>
+                            Requested {new Date(item.created_at).toLocaleDateString("en-IN")}
+                          </small>
+                        </div>
+
+                        <span className={`status-pill ${
+                          item.status === "accepted" || item.status === "completed"
+                            ? "published"
+                            : item.status === "rejected" ? "draft" : "pending"
+                        }`}>
+                          {item.status}
+                        </span>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="empty-events">
+                  <Building2 size={28} />
+                  <h3>No booking requests yet</h3>
+                  <p>Explore venues and send your first booking request.</p>
+                  <button className="primary-button" onClick={() => setTab("venues")}>
+                    <Compass size={16} /> Discover venues
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
           {tab === "enquiries" && (
             <>
               <div className="events-page-heading">
@@ -656,7 +801,105 @@ export default function ClientDashboard({ profile, session, onLogout }) {
               <button className="secondary-button" onClick={() => setSelectedVenue(null)}>
                 Close
               </button>
+
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setBookingVenue(selectedVenue);
+                  setBookingGuests(String(selectedVenue.guest_capacity || ""));
+                }}
+              >
+                Book this venue <ArrowRight size={16} />
+              </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {bookingVenue && (
+        <div className="modal-backdrop" onMouseDown={e => {
+          if (e.target === e.currentTarget) setBookingVenue(null);
+        }}>
+          <div className="event-modal client-detail-modal">
+            <div className="modal-heading">
+              <div>
+                <span className="section-kicker">VENUE BOOKING REQUEST</span>
+                <h2>Request {bookingVenue.name}</h2>
+                <p>Your request will be sent to the venue host for approval.</p>
+              </div>
+
+              <button className="modal-close" onClick={() => setBookingVenue(null)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <form className="event-form" onSubmit={sendVenueBooking}>
+              <div className="form-grid">
+                <label className="full-field">
+                  Event name / occasion *
+                  <input
+                    required
+                    value={bookingEventName}
+                    onChange={e => setBookingEventName(e.target.value)}
+                    placeholder="e.g. Wedding reception"
+                  />
+                </label>
+
+                <label>
+                  Preferred date *
+                  <input
+                    type="date"
+                    required
+                    min={new Date().toISOString().slice(0, 10)}
+                    value={bookingDate}
+                    onChange={e => setBookingDate(e.target.value)}
+                  />
+                </label>
+
+                <label>
+                  Number of guests *
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max={bookingVenue.guest_capacity || undefined}
+                    value={bookingGuests}
+                    onChange={e => setBookingGuests(e.target.value)}
+                    placeholder="Expected guests"
+                  />
+                  <small>
+                    Venue capacity: {money(bookingVenue.guest_capacity)} guests.
+                  </small>
+                </label>
+
+                <label className="full-field">
+                  Additional message
+                  <textarea
+                    rows="4"
+                    value={bookingMessage}
+                    onChange={e => setBookingMessage(e.target.value)}
+                    placeholder="Share any requirements with the host..."
+                  />
+                </label>
+              </div>
+
+              {error && <div className="form-message error">{error}</div>}
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setBookingVenue(null)}
+                >
+                  Cancel
+                </button>
+
+                <button className="primary-button" type="submit" disabled={sending}>
+                  {sending ? "Sending..." : "Send booking request"}
+                  <Send size={15} />
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -705,7 +948,11 @@ export default function ClientDashboard({ profile, session, onLogout }) {
               {error && <div className="form-message error">{error}</div>}
 
               <div className="modal-actions">
-                <button type="button" className="secondary-button" onClick={() => setEnquiryEvent(null)}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setEnquiryEvent(null)}
+                >
                   Cancel
                 </button>
 
